@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI To‑Do</title>
+  <meta name="description" content="A sleek, offline‑ready to‑do list that saves to your browser." />
+  <style>
+    :root{
+      --bg:#0b0f14;
+      --card:#121822;
+      --muted:#99a3b3;
+      --text:#e6edf6;
+      --accent:#5ad7ff;
+      --accent-2:#a7ff83;
+      --danger:#ff6b6b;
+      --shadow:0 10px 30px rgba(0,0,0,.35);
+      --radius:22px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      color:var(--text);
+      background: radial-gradient(1200px 800px at 80% -10%, rgba(90,215,255,.12), transparent 60%),
+                  radial-gradient(1000px 700px at -10% 120%, rgba(167,255,131,.08), transparent 60%),
+                  var(--bg);
+      display:flex; align-items:center; justify-content:center; padding:24px;
+    }
+    .app{
+      width:min(920px, 100%);
+      background:linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.00)), var(--card);
+      border:1px solid rgba(255,255,255,.06);
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+      overflow:hidden;
+    }
+    header{
+      padding:26px 26px 12px;
+      display:flex; align-items:center; gap:16px; justify-content:space-between; flex-wrap:wrap;
+      border-bottom:1px solid rgba(255,255,255,.06);
+      background:linear-gradient(180deg, rgba(90,215,255,.08), transparent 60%);
+    }
+    .title{display:flex; align-items:center; gap:12px; font-weight:700}
+    .title .logo{
+      width:42px; height:42px; display:grid; place-items:center; border-radius:14px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color:#00131a; font-weight:900;
+      box-shadow:0 6px 16px rgba(90,215,255,.35);
+    }
+    .title h1{margin:0; font-size:1.35rem; letter-spacing:.2px}
+    .controls{display:flex; gap:10px; flex-wrap:wrap}
+    .chip{
+      padding:9px 14px; border-radius:999px; border:1px solid rgba(255,255,255,.12);
+      background:rgba(255,255,255,.03); color:var(--muted); font-size:.9rem;
+      cursor:default; user-select:none;
+    }
+    .content{padding:22px}
+    .bar{display:grid; grid-template-columns: 1fr 160px 120px 42px; gap:10px}
+    input[type="text"], input[type="date"]{
+      padding:14px 14px; border-radius:14px; border:1px solid rgba(255,255,255,.12);
+      background:rgba(255,255,255,.02); color:var(--text); outline:none; font-size:1rem;
+    }
+    input::placeholder{color:rgba(230,237,246,.5)}
+    button{
+      padding:12px 14px; border-radius:14px; border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.04); color:var(--text); font-weight:600; cursor:pointer;
+      transition:.15s transform ease, .2s background ease;
+    }
+    button:hover{transform:translateY(-1px); background:rgba(255,255,255,.07)}
+    .primary{
+      background:linear-gradient(135deg, var(--accent), var(--accent-2));
+      color:#00131a; border:none;
+    }
+    .list{
+      margin-top:18px; display:flex; flex-direction:column; gap:10px;
+    }
+    .item{
+      display:grid; grid-template-columns: 28px 1fr 140px 120px 42px; gap:10px; align-items:center;
+      padding:12px; border-radius:16px; background:rgba(255,255,255,.02);
+      border:1px solid rgba(255,255,255,.08);
+    }
+    .item.dragging{opacity:.6; outline:2px dashed rgba(255,255,255,.18)}
+    .item .title-line{display:flex; align-items:center; gap:10px}
+    .item .title-line span{opacity:.75}
+    .item.completed .text{opacity:.6; text-decoration:line-through}
+    .pill{font-size:.78rem; padding:6px 10px; border-radius:999px; border:1px solid rgba(255,255,255,.12); color:var(--muted); justify-self:center}
+    .muted{color:var(--muted)}
+    .row{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+    .filters button{padding:8px 12px; border-radius:999px; font-weight:600}
+    .filters button.active{background:rgba(255,255,255,.12)}
+    .danger{border-color:rgba(255,107,107,.3); background:rgba(255,107,107,.08)}
+    footer{padding:16px 22px 22px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px}
+    .sr-only{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(1px,1px,1px,1px)}
+    @media (max-width: 760px){
+      .bar{grid-template-columns: 1fr 120px 42px}
+      .bar select{display:none}
+      .item{grid-template-columns: 28px 1fr 1fr 42px; grid-template-areas:
+        "check title title del"
+        ". meta meta meta"
+      }
+      .item .pill{justify-self:start}
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div class="title">
+        <div class="logo">✓</div>
+        <h1>AI To‑Do</h1>
+      </div>
+      <div class="controls">
+        <div class="chip" id="leftCount">0 items</div>
+        <div class="chip">Autosaves · Offline‑ready</div>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="bar" aria-label="Add a task">
+        <input id="taskInput" type="text" placeholder="What needs doing?" autocomplete="off" />
+        <input id="dateInput" type="date" />
+        <select id="priorityInput" title="Priority" style="padding:12px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.02);color:var(--text)">
+          <option value="normal">Priority: Normal</option>
+          <option value="high">Priority: High</option>
+          <option value="low">Priority: Low</option>
+        </select>
+        <button id="addBtn" class="primary" aria-label="Add task">Add</button>
+      </div>
+
+      <div class="list" id="list" aria-live="polite"></div>
+    </section>
+
+    <footer>
+      <div class="row filters">
+        <button data-filter="all" class="active">All</button>
+        <button data-filter="active">Active</button>
+        <button data-filter="completed">Completed</button>
+        <button data-filter="today">Today</button>
+        <button data-filter="overdue">Overdue</button>
+      </div>
+      <div class="row">
+        <button id="clearCompleted" class="danger">Clear completed</button>
+        <button id="exportBtn" title="Download your tasks as JSON">Export</button>
+        <label class="button" for="importFile" style="border:1px solid rgba(255,255,255,.14); padding:12px 14px; border-radius:14px; cursor:pointer">Import</label>
+        <input id="importFile" class="sr-only" type="file" accept="application/json" />
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // Storage & State
+    const KEY = "ai_todo_v1";
+    let state = {
+      items: [],
+      filter: "all"
+    };
+    const el = {
+      list: document.getElementById("list"),
+      taskInput: document.getElementById("taskInput"),
+      dateInput: document.getElementById("dateInput"),
+      priorityInput: document.getElementById("priorityInput"),
+      addBtn: document.getElementById("addBtn"),
+      leftCount: document.getElementById("leftCount"),
+      filters: [...document.querySelectorAll(".filters button")],
+      clearCompleted: document.getElementById("clearCompleted"),
+      exportBtn: document.getElementById("exportBtn"),
+      importFile: document.getElementById("importFile"),
+    };
+
+    function uid(){ return Math.random().toString(36).slice(2,10) }
+
+    function load(){
+      try{ const raw = localStorage.getItem(KEY); if(raw){ state = JSON.parse(raw) } }
+      catch(e){ console.warn("Resetting corrupted storage") }
+      render();
+    }
+    function save(){ localStorage.setItem(KEY, JSON.stringify(state)) }
+
+    function addItem(text, due=null, priority="normal"){
+      if(!text || !text.trim()) return;
+      state.items.unshift({ id: uid(), text: text.trim(), done:false, created: Date.now(), due, priority });
+      save(); render(); el.taskInput.value=""; el.dateInput.value="";
+    }
+
+    function toggle(id){ const it = state.items.find(x=>x.id===id); if(it){ it.done=!it.done; save(); render() } }
+    function del(id){ state.items = state.items.filter(x=>x.id!==id); save(); render() }
+    function edit(id, newText){ const it = state.items.find(x=>x.id===id); if(it){ it.text = newText.trim()||it.text; save(); render() } }
+    function setFilter(f){ state.filter=f; save(); renderFilters(); render() }
+
+    function clearCompleted(){ state.items = state.items.filter(x=>!x.done); save(); render() }
+
+    function isToday(ts){ if(!ts) return false; const d=new Date(ts); const t=new Date(); return d.toDateString()===t.toDateString() }
+    function isOverdue(ts, done){ if(!ts) return false; const d=new Date(ts); const t=new Date(); t.setHours(0,0,0,0); d.setHours(0,0,0,0); return d < t && !done }
+
+    function filteredItems(){
+      switch(state.filter){
+        case "active": return state.items.filter(x=>!x.done);
+        case "completed": return state.items.filter(x=>x.done);
+        case "today": return state.items.filter(x=>isToday(x.due));
+        case "overdue": return state.items.filter(x=>isOverdue(x.due, x.done));
+        default: return state.items;
+      }
+    }
+
+    function render(){
+      const items = filteredItems();
+      el.list.innerHTML = "";
+      if(items.length===0){
+        const empty = document.createElement("div");
+        empty.className="item muted";
+        empty.style.justifyContent="center";
+        empty.textContent = "No tasks here — add one above!";
+        el.list.appendChild(empty);
+      }else{
+        items.forEach(it=> el.list.appendChild(renderItem(it)));
+      }
+      const left = state.items.filter(x=>!x.done).length;
+      el.leftCount.textContent = `${left} item${left===1?"":"s"} left`;
+    }
+
+    function renderItem(it){
+      const li = document.createElement("div");
+      li.className = "item" + (it.done ? " completed" : "");
+      li.draggable = true;
+      li.dataset.id = it.id;
+
+      li.addEventListener("dragstart", e => {
+        li.classList.add("dragging");
+        e.dataTransfer.setData("text/plain", it.id);
+      });
+      li.addEventListener("dragend", ()=> li.classList.remove("dragging"));
+
+      const check = document.createElement("input");
+      check.type = "checkbox"; check.checked = it.done;
+      check.addEventListener("change", ()=> toggle(it.id));
+
+      const title = document.createElement("div");
+      title.className="title-line";
+      const text = document.createElement("div");
+      text.className="text"; text.textContent = it.text; text.contentEditable = true;
+      text.spellcheck = true;
+      text.addEventListener("keydown", e=>{
+        if(e.key==="Enter"){ e.preventDefault(); text.blur(); }
+      });
+      text.addEventListener("blur", ()=> edit(it.id, text.textContent));
+      const age = document.createElement("span");
+      age.className="muted";
+      age.title = new Date(it.created).toLocaleString();
+      age.textContent = "· " + timeAgo(it.created);
+      title.appendChild(text); title.appendChild(age);
+
+      const due = document.createElement("div");
+      const dueStr = it.due ? new Date(it.due).toLocaleDateString() : "No due date";
+      const pill = document.createElement("div"); pill.className="pill";
+      pill.textContent = dueStr + (isOverdue(it.due, it.done) ? " (Overdue)" : isToday(it.due) ? " (Today)" : "");
+      due.appendChild(pill);
+
+      const pri = document.createElement("div");
+      const priPill = document.createElement("div"); priPill.className="pill";
+      priPill.textContent = "Priority: " + it.priority[0].toUpperCase()+it.priority.slice(1);
+      pri.appendChild(priPill);
+
+      const delBtn = document.createElement("button");
+      delBtn.innerHTML = "✕";
+      delBtn.className="danger";
+      delBtn.title="Delete task";
+      delBtn.addEventListener("click", ()=> del(it.id));
+
+      li.appendChild(check);
+      li.appendChild(title);
+      li.appendChild(due);
+      li.appendChild(pri);
+      li.appendChild(delBtn);
+      return li;
+    }
+
+    // Drag-and-drop reordering within current filter
+    el.list.addEventListener("dragover", e=>{
+      e.preventDefault();
+      const dragging = document.querySelector(".item.dragging");
+      const after = getDragAfterElement(e.clientY);
+      if(!dragging) return;
+      if(after == null){
+        el.list.appendChild(dragging);
+      } else {
+        el.list.insertBefore(dragging, after);
+      }
+    });
+    el.list.addEventListener("drop", ()=>{
+      // persist new order relative to full list by reordering the IDs seen on screen
+      const ids = [...el.list.querySelectorAll(".item")].map(x=>x.dataset.id);
+      const map = new Map(state.items.map(x=>[x.id,x]));
+      const reordered = ids.map(id=>map.get(id)).filter(Boolean);
+      // append the rest (not in current filter view)
+      const rest = state.items.filter(x=>!ids.includes(x.id));
+      state.items = [...reordered, ...rest];
+      save();
+      render();
+    });
+    function getDragAfterElement(y){
+      const els = [...el.list.querySelectorAll(".item:not(.dragging)")];
+      return els.reduce((closest, child)=>{
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height/2;
+        if(offset < 0 && offset > closest.offset){ return { offset, element: child } }
+        else { return closest }
+      }, {offset: Number.NEGATIVE_INFINITY}).element;
+    }
+
+    // Utils
+    function timeAgo(ts){
+      const s = Math.floor((Date.now()-ts)/1000);
+      const mins = 60, hrs=3600, days=86400;
+      if(s<mins) return s + "s ago";
+      if(s<hrs) return Math.floor(s/mins) + "m ago";
+      if(s<days) return Math.floor(s/hrs) + "h ago";
+      return Math.floor(s/days) + "d ago";
+    }
+
+    // Events
+    el.addBtn.addEventListener("click", ()=> addItem(el.taskInput.value, el.dateInput.value || null, el.priorityInput.value));
+    el.taskInput.addEventListener("keydown", e=>{
+      if(e.key==="Enter"){ addItem(el.taskInput.value, el.dateInput.value || null, el.priorityInput.value) }
+    });
+    el.clearCompleted.addEventListener("click", clearCompleted);
+
+    el.filters.forEach(b=> b.addEventListener("click", ()=>{
+      el.filters.forEach(x=>x.classList.remove("active"));
+      b.classList.add("active");
+      setFilter(b.dataset.filter);
+    }));
+
+    el.exportBtn.addEventListener("click", ()=>{
+      const data = new Blob([JSON.stringify(state,null,2)], {type:"application/json"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(data);
+      a.download = "ai-todo-export.json";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    el.importFile.addEventListener("change", (e)=>{
+      const file = e.target.files?.[0];
+      if(!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try{
+          const parsed = JSON.parse(reader.result);
+          if(parsed && Array.isArray(parsed.items)){
+            state.items = parsed.items; state.filter = parsed.filter || "all"; save(); renderFilters(); render();
+          } else { alert("Invalid file format.") }
+        } catch(err){ alert("Could not read file.") }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    function renderFilters(){
+      el.filters.forEach(b=> b.classList.toggle("active", b.dataset.filter===state.filter));
+    }
+
+    // Initial demo data
+    function seed(){
+      if(state.items.length>0) return;
+      addItem("Welcome to AI To‑Do ✨", null, "normal");
+      addItem("Click text to edit", null, "low");
+      addItem("Drag to reorder", null, "high");
+    }
+
+    load(); seed();
+  </script>
+</body>
+</html>
